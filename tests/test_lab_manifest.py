@@ -6,7 +6,7 @@ XML='''<manifest xmlns:android="http://schemas.android.com/apk/res/android" pack
 <provider android:authorities="app.daiyu.android.lab.delivery"/>
 <service android:name="app.daiyu.android.gui.GuiAccessibilityService" android:enabled="false"/>
 <service android:name="app.daiyu.android.platform.CrossAppNotificationListener" android:enabled="false"/>
-<activity-alias><intent-filter><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+<activity-alias android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
 </application></manifest>'''
 
 class LabManifest(unittest.TestCase):
@@ -24,4 +24,9 @@ class LabManifest(unittest.TestCase):
 
     def test_rejects_production_or_instrumentation(self):
         for alt in [XML.replace('debuggable="true"','debuggable="false"'),XML.replace('<application ','<instrumentation/><application '),XML.replace('LAUNCHER','DEFAULT')]:
+            with self.assertRaises(ValueError): check(alt)
+
+    def test_disabled_or_unexported_launcher_cannot_pass(self):
+        for alt in [XML.replace('<activity-alias ', '<activity-alias android:enabled="false" '),
+                    XML.replace('exported="true"', 'exported="false"'), XML.replace('action.MAIN','action.VIEW')]:
             with self.assertRaises(ValueError): check(alt)

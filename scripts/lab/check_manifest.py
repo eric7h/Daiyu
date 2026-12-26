@@ -21,7 +21,16 @@ def check(xml):
     require(bool(providers) and all(v.startswith(ID+'.') for p in providers for v in p.get(A+'authorities','').split(';')),'provider identity')
     services={s.get(A+'name'):s.get(A+'enabled','true') for s in app.findall('service')}
     require(all(services.get(k)=='false' for k in SERVICES),'system listeners enabled or missing')
-    require(any(x.get(A+'name')=='android.intent.category.LAUNCHER' for x in app.iter('category')),'missing launcher')
+    launchers = []
+    for component in list(app.findall('activity-alias')) + list(app.findall('activity')):
+        if component.get(A+'enabled','true') != 'true' or component.get(A+'exported') != 'true':
+            continue
+        for intent in component.findall('intent-filter'):
+            if (any(a.get(A+'name')=='android.intent.action.MAIN' for a in intent.findall('action')) and
+                    any(c.get(A+'name')=='android.intent.category.LAUNCHER' for c in intent.findall('category'))):
+                launchers.append(component)
+                break
+    require(len(launchers)==1, 'expected one enabled launcher')
     return ID
 
 if __name__ == '__main__':
