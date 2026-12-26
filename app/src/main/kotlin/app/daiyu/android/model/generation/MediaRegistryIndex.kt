@@ -62,7 +62,8 @@ internal class MediaRegistryIndex private constructor(private val entries: List<
         private val valid = Regex("[A-Za-z0-9][A-Za-z0-9 /_.-]{1,199}")
         private val namespace = Regex("[a-z]{2,40}")
         private val qualifiers = setOf("pro", "fast", "turbo", "max", "lite", "ultra", "mini", "plus", "standard", "v")
-        private val chineseModes = mapOf("文生图" to "t2i", "图生图" to "i2i", "文生视频" to "t2v", "图生视频" to "i2v")
+        private val chineseModes = mapOf("文生图" to "t2i", "图生图" to "i2i", "文生视频" to "t2v", "图生视频" to "i2v",
+            "文字生成图片" to "t2i", "图片生成图片" to "i2i", "文字生成视频" to "t2v", "图片生成视频" to "i2v")
         private val brackets = Regex("""[\[\]()（）【】]""")
         private val variantNote = Regex("专业版|标准版|极速版|快速版|轻量版|增强版|基础版|精简版|参考图|首尾帧")
         private val han = Regex("[一-鿿]+")
@@ -74,12 +75,13 @@ internal class MediaRegistryIndex private constructor(private val entries: List<
         private fun withoutNotes(model: String, mode: String): String {
             if (model.length !in 2..512 || ".." in model || "//" in model || model.any { it.isISOControl() }) return ""
             // Check the labels before dropping Han text. Only this guard joins split labels.
-            val bounded = brackets.replace(model, " ")
-            val labels = split.replace(bounded, "")
+            // Keep brackets as boundaries so adjacent notes cannot form a new mode.
+            val spaced = model.replace('\u3000', ' ')
+            val labels = split.replace(spaced, "")
             if (variantNote.containsMatchIn(labels)) return ""
             if (chineseModes.any { (label, code) -> label in labels && code != modes[mode] }) return ""
             // Keep version boundaries and price separators intact for the actual lookup.
-            val priced = price.replace(bounded, " ")
+            val priced = price.replace(brackets.replace(spaced, " "), " ")
             return han.replace(priced, " ").trim(' ', '-', '_', '/')
         }
 

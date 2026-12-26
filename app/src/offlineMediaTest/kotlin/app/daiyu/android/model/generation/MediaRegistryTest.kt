@@ -114,6 +114,18 @@ class MediaRegistryTest {
         }
     }
 
+    @Test fun independentNotesAndFullWidthSpacesPreserveTheDeclaredMode() {
+        val text = "cloud/demo-v1.5/text-to-image"
+        val video = "cloud/demo-v1.5/image-to-video"
+        val index = inventory(text, video, "cloud/demo-v1.5/text-to-video")
+        val t = target(settings)
+        assertEquals(text, index.find(t.copy(model="demo-1.5【文生图】【生图限免】", video=false)).id)
+        for (name in listOf("demo-1.5【图生\u3000视频】", "demo-1.5【图片生成视频】")) {
+            assertEquals(video, index.find(t.copy(model=name, hasImage=true)).id)
+            assertTrue(name, runCatching { index.find(t.copy(model=name)) }.exceptionOrNull() is MediaLookupFailure)
+        }
+    }
+
     @Test fun lookupKeysNeverReplaceRelayIdentity() {
         val id = "【官方】demo-1.5-0.8元/每次"
         val s = settings.copy(model=id, protocol=ProviderProtocol.CHAT_COMPLETIONS)
