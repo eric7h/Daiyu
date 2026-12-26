@@ -1,0 +1,83 @@
+name: Daiyu Lab
+run-name: Lab ${{ github.sha }}
+'on':
+  push:
+    branches: [lab/isolated-dev]
+permissions:
+  contents: read
+concurrency:
+  group: daiyu-lab-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  isolated:
+    if: github.repository == 'eric7h/Daiyu' && github.ref == 'refs/heads/lab/isolated-dev' && github.event.deleted == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    env:
+      SKIP_JDK_VERSION_CHECK: 'true'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check source and isolated configuration
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B -m unittest tests/test_local_lab_isolation.py tests/test_lab_manifest.py tests/test_media_parameter_bar_contract.py
+      - uses: ./.github/actions/setup-temurin
+      - uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Build and test Debug only
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms/android-37.2' 'build-tools/37.0.0'
+          ./gradlew --no-daemon -PdaiyuLab=true :app:testDebugUnitTest --tests app.daiyu.android.model.generation.MediaRegistryTest :app:assembleDebug
+          mkdir lab-out
+          cp app/build/outputs/apk/debug/app-debug.apk lab-out/Daiyu-Lab.apk
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          "$TOOLS/apksigner" verify --verbose --min-sdk-version 26 lab-out/Daiyu-Lab.apk
+          "$TOOLS/aapt" dump badging lab-out/Daiyu-Lab.apk > "$RUNNER_TEMP/lab.badging"
+          grep -Fq "application-label:'代鱼实验室'" "$RUNNER_TEMP/lab.badging"
+          "$ANDROID_HOME/cmdline-tools/16111833/bin/apkanalyzer" manifest print lab-out/Daiyu-Lab.apk > "$RUNNER_TEMP/lab.xml"
+          python3 -B scripts/lab/check_manifest.py "$RUNNER_TEMP/lab.xml"
+      - name: Prepare hosted emulator
+        run: |
+          set -euo pipefail
+          sudo chmod 0666 /dev/kvm
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libpulse0
+          tools="$ANDROID_HOME/cmdline-tools"
+          test -x "$tools/16111833/bin/avdmanager"
+          if ! test -x "$tools/latest/bin/avdmanager"; then ln -s "$tools/16111833" "$tools/latest"; fi
+          adb start-server
+      - name: Boot smoke test on disposable emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disk-size: 8192M
+          ram-size: 4096M
+          heap-size: 512M
+          cores: 4
+          emulator-boot-timeout: 240
+          emulator-options: -memory 4096 -no-window -gpu swiftshader -noaudio -no-boot-anim -camera-back none -no-snapshot -no-metrics -feature -Uwb -qemu -chardev netsim,id=uwb -device virtserialport,chardev=uwb,name=uwb
+          script: bash scripts/lab/emulator_smoke.sh
+      - name: Record verified source and binary
+        run: |
+          set -euo pipefail
+          cd lab-out
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_SHA
+          printf '%s\n' "$GITHUB_RUN_ID" > RUN_ID
+          sha256sum Daiyu-Lab.apk > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: daiyu-lab-${{ github.sha }}
+          path: lab-out/
+          if-no-files-found: error
+          retention-days: 7
