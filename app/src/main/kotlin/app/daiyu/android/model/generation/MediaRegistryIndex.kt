@@ -73,10 +73,13 @@ internal class MediaRegistryIndex private constructor(private val entries: List<
 
         private fun withoutNotes(model: String, mode: String): String {
             if (model.length !in 2..512 || ".." in model || "//" in model || model.any { it.isISOControl() }) return ""
-            if (variantNote.containsMatchIn(model)) return ""
-            if (chineseModes.any { (label, code) -> label in model && code != modes[mode] }) return ""
-            // Brackets are boundaries, not a license to erase [Pro], (1.5) or an input mode.
-            val priced = price.replace(brackets.replace(model, " "), " ")
+            // Check the labels before dropping Han text. Only this guard joins split labels.
+            val bounded = brackets.replace(model, " ")
+            val labels = split.replace(bounded, "")
+            if (variantNote.containsMatchIn(labels)) return ""
+            if (chineseModes.any { (label, code) -> label in labels && code != modes[mode] }) return ""
+            // Keep version boundaries and price separators intact for the actual lookup.
+            val priced = price.replace(bounded, " ")
             return han.replace(priced, " ").trim(' ', '-', '_', '/')
         }
 

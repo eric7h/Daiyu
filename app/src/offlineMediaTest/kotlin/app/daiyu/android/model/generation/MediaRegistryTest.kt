@@ -95,6 +95,25 @@ class MediaRegistryTest {
         rejected { index.find(t.copy(model="cloud/demo-v1.5/text-to-video-0.8元/每次",hasImage=true)) }
     }
 
+    @Test fun splitChineseLabelsCannotHideConflictingModesOrVariants() {
+        val modes = listOf("text-to-image", "image-to-image", "text-to-video", "image-to-video")
+        val labels = listOf("文生图", "图生图", "文生视频", "图生视频")
+        val index = inventory(*modes.map { "cloud/demo-v1.5/$it" }.toTypedArray())
+        for ((i, mode) in modes.withIndex()) {
+            val t = target(settings).copy(video=mode.endsWith("video"), hasImage=mode.startsWith("image"))
+            for ((j, label) in labels.withIndex()) {
+                val name = "demo-1.5【${label.replace("生", "生 ")}】"
+                val result = runCatching { index.find(t.copy(model=name)) }
+                if (i == j) assertEquals(name, "cloud/demo-v1.5/$mode", result.getOrThrow().id)
+                else assertTrue(name, result.exceptionOrNull() is MediaLookupFailure)
+            }
+            for (note in listOf("专业 版", "极-速版", "首/尾帧", "参考_图")) {
+                val name = "demo-1.5（$note）"
+                assertTrue(name, runCatching { index.find(t.copy(model=name)) }.exceptionOrNull() is MediaLookupFailure)
+            }
+        }
+    }
+
     @Test fun lookupKeysNeverReplaceRelayIdentity() {
         val id = "【官方】demo-1.5-0.8元/每次"
         val s = settings.copy(model=id, protocol=ProviderProtocol.CHAT_COMPLETIONS)
