@@ -140,6 +140,10 @@ internal class VirtualScreenMcp(private val server: McpServer) : ScreenBackend {
         }
     }
     private fun exchange(body: JSONObject?, notify: Boolean = false, seconds: Long = 0): JSONObject {
+        // The companion is device-wide. An instrumented app must not take over a live screen.
+        if (app.daiyu.android.BuildConfig.APPLICATION_ID == "app.daiyu.android.lab") {
+            throw ScreenDiagnostic(ScreenPhase.CONNECT, ScreenIssue.FORBIDDEN)
+        }
         val request = Request.Builder().url(SCREEN_ENDPOINT).header("Authorization", "Bearer ${server.bearer}")
             .header("Accept", "application/json, text/event-stream").header("Accept-Encoding", "identity")
         val initial = body?.optString("method") == "initialize"

@@ -59,6 +59,17 @@ check(!daiyuPhysicalPerformance || daiyuSyntheticApplication) {
     "物理性能构建必须启用 daiyuSyntheticApplication=true"
 }
 
+// Opt-in local debugging. Do not mix a personal lab with upstream packaging jobs.
+val daiyuLab = providers.gradleProperty("daiyuLab").map {
+    it.toBooleanStrictOrNull() ?: error("daiyuLab 必须是 true 或 false")
+}.getOrElse(false)
+check(!daiyuLab || !(daiyuSyntheticApplication || daiyuProductionRelease || daiyuPhysicalPerformance || daiyuJankDiagnostics)) {
+    "实验室仅限本地 Debug 构建"
+}
+if (daiyuLab) {
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) { it.enable = false }
+}
+
 android {
     buildFeatures { compose = true; aidl = true; buildConfig = true }
     useLibrary("android.test.runner")
@@ -117,6 +128,7 @@ android {
         unitTests.isIncludeAndroidResources = includeAndroidTestResources
     }
     sourceSets {
+        if (daiyuLab) getByName("debug").res.srcDir("src/lab/res")
         getByName("main") {
             kotlin.directories.add(browserRoot.dir("adapter/src/main/kotlin").asFile.absolutePath)
         }
@@ -144,6 +156,7 @@ android {
         "DAIYU_RELEASE_KEY_ALIAS", "DAIYU_RELEASE_KEY_PASSWORD"
     ).map { System.getenv(it)?.takeIf(String::isNotBlank) }
     val fixedSigning = signingValues.all { it != null }
+    check(!daiyuLab || !fixedSigning) { "实验室使用本地调试签名，请移除交付签名变量" }
     check(signingValues.all { it == null } || fixedSigning) { "固定签名配置不完整" }
     check(System.getenv("DAIYU_REQUIRE_SIGNING") != "true" || fixedSigning) { "交付构建必须配置固定签名" }
     check(!daiyuPhysicalPerformance || fixedSigning) { "物理性能构建必须配置固定签名" }
@@ -160,6 +173,11 @@ android {
     }
     buildTypes {
         debug {
+            manifestPlaceholders["labAllowSystemServices"] = (!daiyuLab).toString()
+            if (daiyuLab) {
+                applicationIdSuffix = ".lab"
+                versionNameSuffix = "-lab"
+            }
             if (daiyuSyntheticApplication) applicationIdSuffix = ".synthetic"
             if (fixedSigning) signingConfig = signingConfigs.getByName("release")
         }
